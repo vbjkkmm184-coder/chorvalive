@@ -1,0 +1,517 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private user account, multi-role list, +998 SMS phone verification state, 2FA, and confidential ID/passport verification info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "phoneVerified": { "type": "boolean" },
+        "barnName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["fermer", "olib_sotar", "xaridor"] },
+        "roles": { "type": "array", "description": "Multi-role list (1 to 3 base roles)" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["none", "pending", "verified", "rejected"] },
+        "passportDocUrl": { "type": "string", "maxLength": 350000 },
+        "barnAddressPrivate": { "type": "string", "maxLength": 200 },
+        "vetVerified": { "type": "boolean" },
+        "bio": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phone", "barnName", "region", "role", "bio", "createdAt", "updatedAt"]
+    },
+    "RoleRequest": {
+      "title": "RoleRequest",
+      "description": "User request for elevated or specialist role (veterinar, admin) reviewed by an admin.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "requestedRole": { "type": "string", "enum": ["veterinar", "fermer", "olib_sotar"] },
+        "credentialsNote": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "documentUrl": { "type": "string", "maxLength": 350000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "userName", "requestedRole", "credentialsNote", "documentUrl", "status", "createdAt", "updatedAt"]
+    },
+    "OtpCodeRecord": {
+      "title": "OtpCodeRecord",
+      "description": "Server-only ephemeral OTP hash store (client Firestore read/write strictly denied).",
+      "type": "object",
+      "properties": {
+        "phone": { "type": "string", "maxLength": 20 },
+        "codeHash": { "type": "string", "maxLength": 128 },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phone", "codeHash", "expiresAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Logged-in user device session supporting device list and log-out-all-devices.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "userAgent": { "type": "string", "maxLength": 240 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "deviceName", "userAgent", "active", "createdAt", "lastSeenAt"]
+    },
+    "FarmProfile": {
+      "title": "FarmProfile",
+      "description": "Public electronic barn profile with location, badges, and rating summary (zero private PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "barnName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "locationText": { "type": "string", "maxLength": 160 },
+        "coverImageUrl": { "type": "string", "maxLength": 350000 },
+        "yearsActive": { "type": "number" },
+        "roles": { "type": "array" },
+        "verifiedBadge": { "type": "boolean" },
+        "vetBadge": { "type": "boolean" },
+        "ratingAvg": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "completedDealsCount": { "type": "number" },
+        "bio": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "ownerName", "barnName", "region", "district", "locationText", "coverImageUrl", "yearsActive", "roles", "verifiedBadge", "vetBadge", "ratingAvg", "reviewCount", "completedDealsCount", "bio", "visibility", "updatedAt"]
+    },
+    "Animal": {
+      "title": "Animal",
+      "description": "Full electronic barn animal passport including ear tag, dairy/pregnancy metrics, pedigree, costs, and status.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "earTag": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "species": { "type": "string", "enum": ["qoramol", "qoy", "echki", "ot", "tuya", "parranda"] },
+        "breed": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gender": { "type": "string", "enum": ["erkak", "urgochi"] },
+        "ageMonths": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "colorMarkings": { "type": "string", "maxLength": 120 },
+        "purpose": { "type": "string", "enum": ["gosht", "sut", "nasl", "qurbonlik"] },
+        "dairyDailyLiters": { "type": "number" },
+        "dairyFatPct": { "type": "number" },
+        "pregnant": { "type": "boolean" },
+        "expectedCalvingDate": { "type": "string", "maxLength": 32 },
+        "pedigreeNotes": { "type": "string", "maxLength": 300 },
+        "purchasePriceUzs": { "type": "number" },
+        "totalFeedCostUzs": { "type": "number" },
+        "status": { "type": "string", "enum": ["boqilmoqda", "sotuvda", "band", "sinovda", "sotilgan", "nobud"] },
+        "vetVerified": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "farmName", "earTag", "title", "species", "breed", "gender", "ageMonths", "weightKg", "purpose", "status", "vetVerified", "visibility", "createdAt", "updatedAt"]
+    },
+    "AnimalWeight": {
+      "title": "AnimalWeight",
+      "description": "Historical weight measurement entry for growth chart tracking.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "animalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "weightKg": { "type": "number" },
+        "recordedDate": { "type": "string", "maxLength": 32 },
+        "note": { "type": "string", "maxLength": 200 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "animalId", "weightKg", "recordedDate", "note", "visibility", "createdAt"]
+    },
+    "AnimalHealthRecord": {
+      "title": "AnimalHealthRecord",
+      "description": "Vaccination, treatment, or veterinarian health certificate log.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "animalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordType": { "type": "string", "enum": ["emlash", "davolash", "vet_korik"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 32 },
+        "vetName": { "type": "string", "maxLength": 80 },
+        "certificateUrl": { "type": "string", "maxLength": 350000 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "animalId", "recordType", "title", "date", "vetName", "certificateUrl", "notes", "visibility", "createdAt"]
+    },
+    "AnimalFeedLog": {
+      "title": "AnimalFeedLog",
+      "description": "Feeding journal entry tracking feed type, quantity, cost, and ration schedule.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "animalId": { "type": "string", "maxLength": 128 },
+        "feedType": { "type": "string", "enum": ["yem", "pichan", "silos", "omuxta", "beda", "boshqa"] },
+        "quantityKg": { "type": "number" },
+        "costUzs": { "type": "number" },
+        "feedDate": { "type": "string", "maxLength": 32 },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "animalId", "feedType", "quantityKg", "costUzs", "feedDate", "note", "createdAt"]
+    },
+    "FarmPost": {
+      "title": "FarmPost",
+      "description": "Barn diary news post with photos and videos visible to farm followers.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "barnName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "animalId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["yemlash", "vazn", "emlash", "umumiy"] },
+        "content": { "type": "string", "minLength": 3, "maxLength": 1200 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "barnName", "animalId", "category", "content", "imageUrl", "videoUrl", "visibility", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Uploaded photo or video metadata linked to an animal, listing, or farm post.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entityType": { "type": "string", "enum": ["animal", "listing", "farm_post", "trial_log", "dispute"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "url": { "type": "string", "maxLength": 350000 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "entityType", "entityId", "mediaType", "url", "visibility", "createdAt"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Marketplace livestock listing with multi-photo gallery, video, deadline, negotiability, and delivery options.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "animalId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "species": { "type": "string", "enum": ["qoramol", "qoy", "echki", "ot", "tuya", "parranda"] },
+        "weightKg": { "type": "number" },
+        "askingPriceUzs": { "type": "number" },
+        "negotiable": { "type": "boolean" },
+        "deliveryAvailable": { "type": "boolean" },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "bidDeadlineAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["active", "closed", "sold"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "title", "species", "weightKg", "askingPriceUzs", "negotiable", "deliveryAvailable", "region", "status", "visibility", "createdAt"]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Buyer bid or seller counter-offer on a listing.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "offerAmountUzs": { "type": "number" },
+        "counterAmountUzs": { "type": "number" },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "countered", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "sellerUid", "buyerUid", "buyerName", "offerAmountUzs", "counterAmountUzs", "note", "status", "createdAt", "updatedAt"]
+    },
+    "Deal": {
+      "title": "Deal",
+      "description": "Transaction lifecycle including 7-day trial week and escrow-ready confirmation.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "animalTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "agreedPriceUzs": { "type": "number" },
+        "status": { "type": "string", "enum": ["accepted", "reserved", "delivered", "trial_week", "completed", "disputed"] },
+        "escrowStatus": { "type": "string", "enum": ["pending", "held", "released", "refunded"] },
+        "trialDays": { "type": "number" },
+        "trialEndsAt": { "type": "string", "maxLength": 40 },
+        "sellerPhoneUnlocked": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "sellerUid", "buyerUid", "sellerName", "buyerName", "animalTitle", "agreedPriceUzs", "status", "escrowStatus", "trialDays", "trialEndsAt", "sellerPhoneUnlocked", "createdAt", "updatedAt"]
+    },
+    "TrialLog": {
+      "title": "TrialLog",
+      "description": "Buyer 7-day trial week diary entry (milk liters, health observations, media proof).",
+      "type": "object",
+      "properties": {
+        "dealId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dayNumber": { "type": "number" },
+        "milkLiters": { "type": "number" },
+        "healthOk": { "type": "boolean" },
+        "note": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dealId", "buyerUid", "sellerUid", "dayNumber", "milkLiters", "healthOk", "note", "imageUrl", "createdAt"]
+    },
+    "Dispute": {
+      "title": "Dispute",
+      "description": "Trial-week dispute opened by buyer with evidence, seller reply, and admin resolution.",
+      "type": "object",
+      "properties": {
+        "dealId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "evidenceUrl": { "type": "string", "maxLength": 350000 },
+        "sellerResponse": { "type": "string", "maxLength": 1000 },
+        "resolution": { "type": "string", "enum": ["open", "refund_return", "partial_discount", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dealId", "buyerUid", "sellerUid", "reason", "evidenceUrl", "sellerResponse", "resolution", "adminNote", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified post-deal rating (1-5 stars) restricted to actual completed deal participants.",
+      "type": "object",
+      "properties": {
+        "dealId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reviewerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 600 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dealId", "reviewerUid", "reviewerName", "targetUid", "rating", "comment", "imageUrl", "visibility", "createdAt"]
+    },
+    "MarketPlace": {
+      "title": "MarketPlace",
+      "description": "Directory of regional livestock bazaars in Uzbekistan.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "marketDays": { "type": "string", "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["public"] }
+      },
+      "required": ["name", "region", "marketDays", "visibility"]
+    },
+    "MarketPrice": {
+      "title": "MarketPrice",
+      "description": "Trader-submitted regional livestock price with community confirmation and outlier detection.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "marketName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "species": { "type": "string", "enum": ["qoramol", "qoy", "echki", "ot", "tuya", "parranda"] },
+        "liveWeightPriceUzs": { "type": "number" },
+        "headPriceUzs": { "type": "number" },
+        "demandStatus": { "type": "string", "enum": ["faol", "ortacha", "sust"] },
+        "confirmCount": { "type": "number" },
+        "suspectCount": { "type": "number" },
+        "isOutlier": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 600 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "region", "marketName", "species", "liveWeightPriceUzs", "headPriceUzs", "demandStatus", "confirmCount", "suspectCount", "isOutlier", "note", "visibility", "createdAt"]
+    },
+    "MarketNews": {
+      "title": "MarketNews",
+      "description": "On-the-ground bazaar news with photo/video.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "marketName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "content": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "region", "marketName", "content", "imageUrl", "videoUrl", "visibility", "createdAt"]
+    },
+    "WantedAd": {
+      "title": "WantedAd",
+      "description": "Buyer 'Olaman' ad, Reverse Auction ('Qaysi olib-sotar yaxshi narxga oladi?'), or Trader daily buy-rate board.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "adType": { "type": "string", "enum": ["olaman", "teskari_auksion", "olib_sotar_narxi"] },
+        "species": { "type": "string", "enum": ["qoramol", "qoy", "echki", "ot", "tuya", "parranda"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "weightKg": { "type": "number" },
+        "targetPriceUzs": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "adType", "species", "title", "region", "weightKg", "targetPriceUzs", "description", "imageUrl", "status", "visibility", "createdAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "User subscription to an electronic barn.",
+      "type": "object",
+      "properties": {
+        "followerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "farmUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerUid", "farmUid", "createdAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Saved livestock listing bookmark.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "listingId", "createdAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "User-configured regional price threshold alert.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "species": { "type": "string", "enum": ["qoramol", "qoy", "echki", "ot", "tuya", "parranda"] },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetLiveKgUzs": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "species", "region", "targetLiveKgUzs", "active", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification item.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "type", "title", "body", "read", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Deal or listing internal chat message between buyer and seller.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "mediaUrl": { "type": "string", "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "senderUid", "recipientUid", "senderName", "text", "mediaUrl", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Abuse or fraud report submitted for moderator review.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["listing", "user", "market_price", "wanted_ad"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetType", "targetId", "reason", "status", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and admin action audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetPath": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetPath", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserPrivateProfile" }, "description": "Private user account, roles, phone OTP verification, and confidential ID verification." },
+    "/roles/{requestId}": { "schema": { "$ref": "#/entities/RoleRequest" }, "description": "Role upgrade requests (veterinar, fermer, olib_sotar)." },
+    "/otp_codes/{otpId}": { "schema": { "$ref": "#/entities/OtpCodeRecord" }, "description": "Server-only OTP store (client access strictly denied)." },
+    "/sessions/{sessionId}": { "schema": { "$ref": "#/entities/UserSession" }, "description": "Active logged-in user devices." },
+    "/farms/{userId}": { "schema": { "$ref": "#/entities/FarmProfile" }, "description": "Public electronic barn directory profiles." },
+    "/animals/{animalId}": { "schema": { "$ref": "#/entities/Animal" }, "description": "Detailed livestock passports in electronic barns." },
+    "/animal_weights/{weightId}": { "schema": { "$ref": "#/entities/AnimalWeight" }, "description": "Animal weight history measurements." },
+    "/animal_health_records/{recordId}": { "schema": { "$ref": "#/entities/AnimalHealthRecord" }, "description": "Vaccinations, treatments, and vet health records." },
+    "/animal_feed_logs/{logId}": { "schema": { "$ref": "#/entities/AnimalFeedLog" }, "description": "Feeding & care cost journal." },
+    "/farm_posts/{postId}": { "schema": { "$ref": "#/entities/FarmPost" }, "description": "Electronic barn updates and news feed." },
+    "/media/{mediaId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Media asset index." },
+    "/listings/{listingId}": { "schema": { "$ref": "#/entities/Listing" }, "description": "Marketplace sale listings." },
+    "/offers/{offerId}": { "schema": { "$ref": "#/entities/Offer" }, "description": "Buyer offers and seller counter-offers." },
+    "/deals/{dealId}": { "schema": { "$ref": "#/entities/Deal" }, "description": "Deals with 7-day trial week lifecycle." },
+    "/trial_logs/{logId}": { "schema": { "$ref": "#/entities/TrialLog" }, "description": "7-day trial week buyer milk/health diary." },
+    "/disputes/{disputeId}": { "schema": { "$ref": "#/entities/Dispute" }, "description": "Trial week disputes and admin resolutions." },
+    "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/Review" }, "description": "Verified post-deal ratings." },
+    "/market_places/{placeId}": { "schema": { "$ref": "#/entities/MarketPlace" }, "description": "Uzbekistan regional livestock bazaars." },
+    "/market_prices/{priceId}": { "schema": { "$ref": "#/entities/MarketPrice" }, "description": "Live regional livestock prices with outlier & crowd moderation." },
+    "/market_news/{newsId}": { "schema": { "$ref": "#/entities/MarketNews" }, "description": "Live bazaar ground news." },
+    "/wanted_ads/{adId}": { "schema": { "$ref": "#/entities/WantedAd" }, "description": "Buyer Olaman ads, Reverse Auctions, and trader buy rates." },
+    "/follows/{followId}": { "schema": { "$ref": "#/entities/Follow" }, "description": "User subscriptions to farms." },
+    "/favorites/{favId}": { "schema": { "$ref": "#/entities/Favorite" }, "description": "Saved favorite listings." },
+    "/price_alerts/{alertId}": { "schema": { "$ref": "#/entities/PriceAlert" }, "description": "User price notifications thresholds." },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User inbox notifications." },
+    "/messages/{msgId}": { "schema": { "$ref": "#/entities/Message" }, "description": "Internal chat messages." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Moderation abuse/fraud reports." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable security & admin audit trail." }
+  }
+}

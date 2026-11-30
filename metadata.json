@@ -1,0 +1,6 @@
+{
+  "name": "Molxona.uz — Elektron Molxona va Chorva Bozori",
+  "description": "O'zbekiston fermerlari va olib-sotarlar uchun elektron molxona boshqaruvi, chorva savdosi, narx takliflari, sotuv statistikasi va jonli mol bozori narxlari platformasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

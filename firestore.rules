@@ -1,0 +1,1239 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'd00954173@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isValidSpecies(val) {
+      return val is string && val in ['qoramol', 'qoy', 'echki', 'ot', 'tuya', 'parranda'];
+    }
+    function isValidRole(val) {
+      return val is string && val in ['fermer', 'olib_sotar', 'xaridor'];
+    }
+    function isValidRolesList(arr) {
+      return arr is list && arr.size() >= 1 && arr.size() <= 3 && arr.hasOnly(['fermer', 'olib_sotar', 'xaridor']);
+    }
+    function isValidPurpose(val) {
+      return val is string && val in ['sotuvda', 'soyish_gosht', 'boqilmoqda'];
+    }
+    function isValidLivestockStatus(val) {
+      return val is string && val in ['active', 'fattening', 'sold'];
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'phone', 'barnName', 'region', 'role', 'bio', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phone', 'phoneVerified', 'barnName',
+          'region', 'district', 'role', 'roles', 'twoFactorEnabled',
+          'verificationStatus', 'passportDocUrl', 'barnAddressPrivate',
+          'vetVerified', 'bio', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 32
+        && (!('phoneVerified' in data) || data.phoneVerified is bool)
+        && data.barnName is string && data.barnName.size() >= 2 && data.barnName.size() <= 100
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && (!('district' in data) || (data.district is string && data.district.size() <= 80))
+        && isValidRole(data.role)
+        && (!('roles' in data) || isValidRolesList(data.roles))
+        && (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool)
+        && (!('verificationStatus' in data) || (data.verificationStatus is string && data.verificationStatus in ['none', 'pending', 'verified', 'rejected']))
+        && (!('passportDocUrl' in data) || (data.passportDocUrl is string && data.passportDocUrl.size() <= 350000))
+        && (!('barnAddressPrivate' in data) || (data.barnAddressPrivate is string && data.barnAddressPrivate.size() <= 200))
+        && (!('vetVerified' in data) || data.vetVerified is bool)
+        && data.bio is string && data.bio.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicBarn(data, userId) {
+      return data.keys().hasAll(['ownerUid', 'ownerName', 'barnName', 'region', 'role', 'bio', 'visibility', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerUid', 'ownerName', 'barnName', 'region', 'district', 'role', 'roles',
+          'verifiedBadge', 'vetBadge', 'bio', 'visibility', 'updatedAt'
+        ])
+        && data.ownerUid is string && data.ownerUid == userId && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.barnName is string && data.barnName.size() >= 2 && data.barnName.size() <= 100
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && (!('district' in data) || (data.district is string && data.district.size() <= 80))
+        && isValidRole(data.role)
+        && (!('roles' in data) || isValidRolesList(data.roles))
+        && (!('verifiedBadge' in data) || data.verifiedBadge is bool)
+        && (!('vetBadge' in data) || data.vetBadge is bool)
+        && data.bio is string && data.bio.size() <= 500
+        && data.visibility is string && data.visibility == 'public'
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFarmProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerUid', 'ownerName', 'barnName', 'region', 'district', 'locationText',
+          'coverImageUrl', 'yearsActive', 'roles', 'verifiedBadge', 'vetBadge',
+          'ratingAvg', 'reviewCount', 'completedDealsCount', 'bio', 'visibility', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'ownerName', 'barnName', 'region', 'district', 'locationText',
+          'coverImageUrl', 'yearsActive', 'roles', 'verifiedBadge', 'vetBadge',
+          'ratingAvg', 'reviewCount', 'completedDealsCount', 'bio', 'visibility', 'updatedAt'
+        ])
+        && data.ownerUid is string && data.ownerUid == userId && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.barnName is string && data.barnName.size() >= 2 && data.barnName.size() <= 100
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.district is string && data.district.size() <= 80
+        && data.locationText is string && data.locationText.size() <= 160
+        && data.coverImageUrl is string && data.coverImageUrl.size() <= 350000
+        && data.yearsActive is number && data.yearsActive >= 0 && data.yearsActive <= 100
+        && isValidRolesList(data.roles)
+        && data.verifiedBadge is bool
+        && data.vetBadge is bool
+        && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+        && data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 100000
+        && data.completedDealsCount is number && data.completedDealsCount >= 0 && data.completedDealsCount <= 100000
+        && data.bio is string && data.bio.size() <= 500
+        && data.visibility is string && data.visibility == 'public'
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoleRequest(data) {
+      return data.keys().hasAll(['userUid', 'userName', 'requestedRole', 'credentialsNote', 'documentUrl', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userUid', 'userName', 'requestedRole', 'credentialsNote', 'documentUrl', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.userUid)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && data.requestedRole is string && data.requestedRole in ['veterinar', 'fermer', 'olib_sotar']
+        && data.credentialsNote is string && data.credentialsNote.size() >= 3 && data.credentialsNote.size() <= 500
+        && data.documentUrl is string && data.documentUrl.size() <= 350000
+        && data.status is string && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data) {
+      return data.keys().hasAll(['ownerUid', 'deviceName', 'userAgent', 'active', 'createdAt', 'lastSeenAt'])
+        && data.keys().hasOnly(['ownerUid', 'deviceName', 'userAgent', 'active', 'createdAt', 'lastSeenAt'])
+        && isValidId(data.ownerUid)
+        && data.deviceName is string && data.deviceName.size() >= 2 && data.deviceName.size() <= 120
+        && data.userAgent is string && data.userAgent.size() <= 240
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'targetPath', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'action', 'targetPath', 'summary', 'createdAt'])
+        && isValidId(data.actorUid)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetPath is string && data.targetPath.size() >= 2 && data.targetPath.size() <= 160
+        && data.summary is string && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOffer(data) {
+      return data.keys().hasAll(['listingId', 'sellerUid', 'buyerUid', 'buyerName', 'offerAmountUzs', 'counterAmountUzs', 'note', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['listingId', 'sellerUid', 'buyerUid', 'buyerName', 'offerAmountUzs', 'counterAmountUzs', 'note', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.listingId)
+        && isValidId(data.sellerUid)
+        && isValidId(data.buyerUid)
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80
+        && data.offerAmountUzs is number && data.offerAmountUzs >= 10000 && data.offerAmountUzs <= 10000000000
+        && data.counterAmountUzs is number && data.counterAmountUzs >= 0 && data.counterAmountUzs <= 10000000000
+        && data.note is string && data.note.size() <= 400
+        && data.status is string && data.status in ['pending', 'countered', 'accepted', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketPrice(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'region', 'marketName', 'species', 'liveWeightPriceUzs', 'headPriceUzs', 'demandStatus', 'confirmCount', 'suspectCount', 'isOutlier', 'note', 'visibility', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorName', 'region', 'marketName', 'species', 'liveWeightPriceUzs', 'headPriceUzs', 'demandStatus', 'confirmCount', 'suspectCount', 'isOutlier', 'note', 'visibility', 'createdAt'])
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.marketName is string && data.marketName.size() >= 2 && data.marketName.size() <= 120
+        && isValidSpecies(data.species)
+        && data.liveWeightPriceUzs is number && data.liveWeightPriceUzs >= 1000 && data.liveWeightPriceUzs <= 5000000
+        && data.headPriceUzs is number && data.headPriceUzs >= 10000 && data.headPriceUzs <= 500000000
+        && data.demandStatus is string && data.demandStatus in ['faol', 'ortacha', 'sust']
+        && data.confirmCount is number && data.confirmCount >= 0 && data.confirmCount <= 100000
+        && data.suspectCount is number && data.suspectCount >= 0 && data.suspectCount <= 100000
+        && data.isOutlier is bool
+        && data.note is string && data.note.size() <= 600
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPriceAlert(data) {
+      return data.keys().hasAll(['userUid', 'species', 'region', 'targetLiveKgUzs', 'active', 'createdAt'])
+        && data.keys().hasOnly(['userUid', 'species', 'region', 'targetLiveKgUzs', 'active', 'createdAt'])
+        && isValidId(data.userUid)
+        && isValidSpecies(data.species)
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.targetLiveKgUzs is number && data.targetLiveKgUzs >= 1000 && data.targetLiveKgUzs <= 5000000
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userUid', 'type', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userUid', 'type', 'title', 'body', 'read', 'createdAt'])
+        && isValidId(data.userUid)
+        && data.type is string && data.type.size() >= 2 && data.type.size() <= 40
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.body is string && data.body.size() <= 400
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLivestock(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'ownerName', 'barnName', 'title', 'species', 'breed', 'gender',
+          'ageMonths', 'weightKg', 'purpose', 'feedingPlan', 'dailyGainGrams',
+          'askingPriceUzs', 'region', 'description', 'imageUrl', 'videoUrl',
+          'status', 'visibility', 'highestBidUzs', 'bidCount', 'lastBidId',
+          'soldPriceUzs', 'soldToUid', 'soldToName', 'saleId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'ownerName', 'barnName', 'title', 'species', 'breed', 'gender',
+          'ageMonths', 'weightKg', 'purpose', 'feedingPlan', 'dailyGainGrams',
+          'askingPriceUzs', 'region', 'description', 'imageUrl', 'videoUrl',
+          'status', 'visibility', 'highestBidUzs', 'bidCount', 'lastBidId',
+          'soldPriceUzs', 'soldToUid', 'soldToName', 'saleId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.barnName is string && data.barnName.size() >= 2 && data.barnName.size() <= 100
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && isValidSpecies(data.species)
+        && data.breed is string && data.breed.size() >= 1 && data.breed.size() <= 80
+        && data.gender is string && data.gender in ['erkak', 'urgochi']
+        && data.ageMonths is number && data.ageMonths >= 1 && data.ageMonths <= 360
+        && data.weightKg is number && data.weightKg >= 1 && data.weightKg <= 2500
+        && isValidPurpose(data.purpose)
+        && data.feedingPlan is string && data.feedingPlan.size() <= 500
+        && data.dailyGainGrams is number && data.dailyGainGrams >= 0 && data.dailyGainGrams <= 5000
+        && data.askingPriceUzs is number && data.askingPriceUzs >= 10000 && data.askingPriceUzs <= 10000000000
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.description is string && data.description.size() <= 1500
+        && data.imageUrl is string && data.imageUrl.size() <= 350000
+        && data.videoUrl is string && data.videoUrl.size() <= 500
+        && isValidLivestockStatus(data.status)
+        && data.visibility is string && data.visibility in ['public', 'private']
+        && data.highestBidUzs is number && data.highestBidUzs >= 0 && data.highestBidUzs <= 10000000000
+        && data.bidCount is number && data.bidCount >= 0 && data.bidCount <= 10000
+        && data.lastBidId is string && data.lastBidId.size() <= 128
+        && data.soldPriceUzs is number && data.soldPriceUzs >= 0 && data.soldPriceUzs <= 10000000000
+        && data.soldToUid is string && data.soldToUid.size() <= 128
+        && data.soldToName is string && data.soldToName.size() <= 80
+        && data.saleId is string && data.saleId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBarnUpdate(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'ownerName', 'barnName', 'listingId', 'listingTitle',
+          'category', 'content', 'imageUrl', 'videoUrl', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'ownerName', 'barnName', 'listingId', 'listingTitle',
+          'category', 'content', 'imageUrl', 'videoUrl', 'visibility', 'createdAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.barnName is string && data.barnName.size() >= 2 && data.barnName.size() <= 100
+        && data.listingId is string && data.listingId.size() <= 128
+        && data.listingTitle is string && data.listingTitle.size() <= 120
+        && data.category is string && data.category in ['yemlash', 'vazn', 'emlash', 'umumiy']
+        && data.content is string && data.content.size() >= 3 && data.content.size() <= 1200
+        && data.imageUrl is string && data.imageUrl.size() <= 350000
+        && data.videoUrl is string && data.videoUrl.size() <= 500
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBid(data) {
+      return data.keys().hasAll([
+          'listingId', 'listingTitle', 'sellerUid', 'buyerUid', 'buyerName',
+          'buyerNote', 'offerAmountUzs', 'source', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'listingTitle', 'sellerUid', 'buyerUid', 'buyerName',
+          'buyerNote', 'offerAmountUzs', 'source', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.listingId)
+        && data.listingTitle is string && data.listingTitle.size() >= 2 && data.listingTitle.size() <= 120
+        && isValidId(data.sellerUid)
+        && isValidId(data.buyerUid)
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80
+        && data.buyerNote is string && data.buyerNote.size() <= 400
+        && data.offerAmountUzs is number && data.offerAmountUzs >= 10000 && data.offerAmountUzs <= 10000000000
+        && data.source is string && data.source in ['online', 'offline_recorded']
+        && data.status is string && data.status in ['pending', 'accepted', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+          'listingId', 'bidId', 'sellerUid', 'buyerUid', 'buyerName',
+          'animalTitle', 'species', 'breed', 'weightKg',
+          'askingPriceUzs', 'finalPriceUzs', 'region', 'soldAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'bidId', 'sellerUid', 'buyerUid', 'buyerName',
+          'animalTitle', 'species', 'breed', 'weightKg',
+          'askingPriceUzs', 'finalPriceUzs', 'region', 'soldAt'
+        ])
+        && isValidId(data.listingId)
+        && isValidId(data.bidId)
+        && isValidId(data.sellerUid)
+        && isValidId(data.buyerUid)
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80
+        && data.animalTitle is string && data.animalTitle.size() >= 2 && data.animalTitle.size() <= 120
+        && isValidSpecies(data.species)
+        && data.breed is string && data.breed.size() >= 1 && data.breed.size() <= 80
+        && data.weightKg is number && data.weightKg >= 1 && data.weightKg <= 2500
+        && data.askingPriceUzs is number && data.askingPriceUzs >= 10000 && data.askingPriceUzs <= 10000000000
+        && data.finalPriceUzs is number && data.finalPriceUzs >= 10000 && data.finalPriceUzs <= 10000000000
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.soldAt is timestamp;
+    }
+
+    function isValidMarketReport(data) {
+      return data.keys().hasAll([
+          'authorUid', 'authorName', 'barnName', 'region', 'marketName',
+          'species', 'liveWeightPriceUzs', 'meatPriceUzs', 'avgHeadPriceUzs',
+          'demandStatus', 'summary', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid', 'authorName', 'barnName', 'region', 'marketName',
+          'species', 'liveWeightPriceUzs', 'meatPriceUzs', 'avgHeadPriceUzs',
+          'demandStatus', 'summary', 'visibility', 'createdAt'
+        ])
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.barnName is string && data.barnName.size() <= 100
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.marketName is string && data.marketName.size() >= 2 && data.marketName.size() <= 120
+        && isValidSpecies(data.species)
+        && data.liveWeightPriceUzs is number && data.liveWeightPriceUzs >= 1000 && data.liveWeightPriceUzs <= 5000000
+        && data.meatPriceUzs is number && data.meatPriceUzs >= 0 && data.meatPriceUzs <= 5000000
+        && data.avgHeadPriceUzs is number && data.avgHeadPriceUzs >= 10000 && data.avgHeadPriceUzs <= 500000000
+        && data.demandStatus is string && data.demandStatus in ['faol', 'ortacha', 'sust']
+        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 1000
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnimal(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'farmName', 'earTag', 'title', 'species', 'breed', 'gender',
+          'ageMonths', 'weightKg', 'purpose', 'status', 'vetVerified', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'farmName', 'earTag', 'title', 'species', 'breed', 'gender',
+          'ageMonths', 'weightKg', 'heightCm', 'colorMarkings', 'purpose',
+          'dairyDailyLiters', 'dairyFatPct', 'pregnant', 'expectedCalvingDate',
+          'pedigreeNotes', 'purchasePriceUzs', 'totalFeedCostUzs', 'status',
+          'vetVerified', 'visibility', 'imageUrl', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.farmName is string && data.farmName.size() >= 2 && data.farmName.size() <= 100
+        && data.earTag is string && data.earTag.size() <= 40
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && isValidSpecies(data.species)
+        && data.breed is string && data.breed.size() >= 1 && data.breed.size() <= 80
+        && data.gender is string && data.gender in ['erkak', 'urgochi']
+        && data.ageMonths is number && data.ageMonths >= 1 && data.ageMonths <= 360
+        && data.weightKg is number && data.weightKg >= 1 && data.weightKg <= 2500
+        && data.purpose is string && data.purpose in ['gosht', 'sut', 'nasl', 'qurbonlik']
+        && data.status is string && data.status in ['boqilmoqda', 'sotuvda', 'band', 'sinovda', 'sotilgan', 'nobud']
+        && data.vetVerified is bool
+        && data.visibility is string && data.visibility in ['public', 'private']
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnimalWeight(data) {
+      return data.keys().hasAll(['ownerUid', 'animalId', 'weightKg', 'recordedDate', 'note', 'visibility', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'animalId', 'weightKg', 'recordedDate', 'note', 'visibility', 'createdAt'])
+        && isValidId(data.ownerUid)
+        && isValidId(data.animalId)
+        && data.weightKg is number && data.weightKg >= 1 && data.weightKg <= 2500
+        && data.recordedDate is string && data.recordedDate.size() >= 4 && data.recordedDate.size() <= 32
+        && data.note is string && data.note.size() <= 200
+        && data.visibility is string && data.visibility in ['public', 'private']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnimalHealth(data) {
+      return data.keys().hasAll(['ownerUid', 'animalId', 'recordType', 'title', 'date', 'vetName', 'certificateUrl', 'notes', 'visibility', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'animalId', 'recordType', 'title', 'date', 'vetName', 'certificateUrl', 'notes', 'visibility', 'createdAt'])
+        && isValidId(data.ownerUid)
+        && isValidId(data.animalId)
+        && data.recordType is string && data.recordType in ['emlash', 'davolash', 'vet_korik']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 32
+        && data.vetName is string && data.vetName.size() <= 80
+        && data.certificateUrl is string && data.certificateUrl.size() <= 350000
+        && data.notes is string && data.notes.size() <= 500
+        && data.visibility is string && data.visibility in ['public', 'private']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFeedLog(data) {
+      return data.keys().hasAll(['ownerUid', 'animalId', 'feedType', 'quantityKg', 'costUzs', 'feedDate', 'note', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'animalId', 'feedType', 'quantityKg', 'costUzs', 'feedDate', 'note', 'createdAt'])
+        && isValidId(data.ownerUid)
+        && data.animalId is string && data.animalId.size() <= 128
+        && data.feedType is string && data.feedType in ['yem', 'pichan', 'silos', 'omuxta', 'beda', 'boshqa']
+        && data.quantityKg is number && data.quantityKg >= 0 && data.quantityKg <= 100000
+        && data.costUzs is number && data.costUzs >= 0 && data.costUzs <= 1000000000
+        && data.feedDate is string && data.feedDate.size() >= 4 && data.feedDate.size() <= 32
+        && data.note is string && data.note.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDeal(data) {
+      return data.keys().hasAll([
+          'listingId', 'sellerUid', 'buyerUid', 'sellerName', 'buyerName',
+          'animalTitle', 'agreedPriceUzs', 'status', 'escrowStatus',
+          'trialDays', 'trialEndsAt', 'sellerPhoneUnlocked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'sellerUid', 'buyerUid', 'sellerName', 'buyerName',
+          'animalTitle', 'agreedPriceUzs', 'status', 'escrowStatus',
+          'trialDays', 'trialEndsAt', 'sellerPhoneUnlocked', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.listingId)
+        && isValidId(data.sellerUid)
+        && isValidId(data.buyerUid)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80
+        && data.animalTitle is string && data.animalTitle.size() >= 2 && data.animalTitle.size() <= 120
+        && data.agreedPriceUzs is number && data.agreedPriceUzs >= 10000 && data.agreedPriceUzs <= 10000000000
+        && data.status is string && data.status in ['accepted', 'reserved', 'delivered', 'trial_week', 'completed', 'disputed']
+        && data.escrowStatus is string && data.escrowStatus in ['pending', 'held', 'released', 'refunded']
+        && data.trialDays is number && data.trialDays >= 7 && data.trialDays <= 30
+        && data.trialEndsAt is string && data.trialEndsAt.size() <= 40
+        && data.sellerPhoneUnlocked is string && data.sellerPhoneUnlocked.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrialLog(data) {
+      return data.keys().hasAll(['dealId', 'buyerUid', 'sellerUid', 'dayNumber', 'milkLiters', 'healthOk', 'note', 'imageUrl', 'createdAt'])
+        && data.keys().hasOnly(['dealId', 'buyerUid', 'sellerUid', 'dayNumber', 'milkLiters', 'healthOk', 'note', 'imageUrl', 'createdAt'])
+        && isValidId(data.dealId)
+        && isValidId(data.buyerUid)
+        && isValidId(data.sellerUid)
+        && data.dayNumber is number && data.dayNumber >= 1 && data.dayNumber <= 30
+        && data.milkLiters is number && data.milkLiters >= 0 && data.milkLiters <= 200
+        && data.healthOk is bool
+        && data.note is string && data.note.size() >= 2 && data.note.size() <= 600
+        && data.imageUrl is string && data.imageUrl.size() <= 350000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDispute(data) {
+      return data.keys().hasAll(['dealId', 'buyerUid', 'sellerUid', 'reason', 'evidenceUrl', 'sellerResponse', 'resolution', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['dealId', 'buyerUid', 'sellerUid', 'reason', 'evidenceUrl', 'sellerResponse', 'resolution', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.dealId)
+        && isValidId(data.buyerUid)
+        && isValidId(data.sellerUid)
+        && data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 1000
+        && data.evidenceUrl is string && data.evidenceUrl.size() <= 350000
+        && data.sellerResponse is string && data.sellerResponse.size() <= 1000
+        && data.resolution is string && data.resolution in ['open', 'refund_return', 'partial_discount', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['dealId', 'reviewerUid', 'reviewerName', 'targetUid', 'rating', 'comment', 'imageUrl', 'visibility', 'createdAt'])
+        && data.keys().hasOnly(['dealId', 'reviewerUid', 'reviewerName', 'targetUid', 'rating', 'comment', 'imageUrl', 'visibility', 'createdAt'])
+        && isValidId(data.dealId)
+        && isValidId(data.reviewerUid)
+        && data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 80
+        && isValidId(data.targetUid)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 600
+        && data.imageUrl is string && data.imageUrl.size() <= 350000
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWantedAd(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'adType', 'species', 'title', 'region', 'weightKg', 'targetPriceUzs', 'description', 'imageUrl', 'status', 'visibility', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorName', 'adType', 'species', 'title', 'region', 'weightKg', 'targetPriceUzs', 'description', 'imageUrl', 'status', 'visibility', 'createdAt'])
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.adType is string && data.adType in ['olaman', 'teskari_auksion', 'olib_sotar_narxi']
+        && isValidSpecies(data.species)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.weightKg is number && data.weightKg >= 0 && data.weightKg <= 2500
+        && data.targetPriceUzs is number && data.targetPriceUzs >= 1000 && data.targetPriceUzs <= 10000000000
+        && data.description is string && data.description.size() <= 1000
+        && data.imageUrl is string && data.imageUrl.size() <= 350000
+        && data.status is string && data.status in ['open', 'closed']
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['threadId', 'senderUid', 'recipientUid', 'senderName', 'text', 'mediaUrl', 'createdAt'])
+        && data.keys().hasOnly(['threadId', 'senderUid', 'recipientUid', 'senderName', 'text', 'mediaUrl', 'createdAt'])
+        && isValidId(data.threadId)
+        && isValidId(data.senderUid)
+        && isValidId(data.recipientUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.mediaUrl is string && data.mediaUrl.size() <= 350000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt'])
+        && isValidId(data.reporterUid)
+        && data.targetType is string && data.targetType in ['listing', 'user', 'market_price', 'wanted_ad']
+        && isValidId(data.targetId)
+        && data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 600
+        && data.status is string && data.status in ['open', 'resolved', 'dismissed']
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Collection Rules (All 28 MOLBOZOR Collections + Existing Live Collections)
+
+    // 1) users (Private PII + ID Verification isolated to owner & admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserPrivateProfile(incoming(), userId)
+        && (!('verificationStatus' in incoming()) || incoming().verificationStatus == 'none')
+        && (!('vetVerified' in incoming()) || incoming().vetVerified == false)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidUserPrivateProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && (!('verificationStatus' in incoming()) || incoming().verificationStatus in ['none', 'pending'] || (('verificationStatus' in existing()) && incoming().verificationStatus == existing().verificationStatus))
+            && (!('vetVerified' in incoming()) || (('vetVerified' in existing()) && incoming().vetVerified == existing().vetVerified) || incoming().vetVerified == false)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'phone', 'phoneVerified', 'barnName', 'region', 'district',
+              'role', 'roles', 'twoFactorEnabled', 'verificationStatus', 'passportDocUrl',
+              'barnAddressPrivate', 'bio', 'updatedAt'
+            ])
+          )
+          ||
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'vetVerified', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 2) roles (Role upgrade requests: veterinar, etc.)
+    match /roles/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isVerified() && isValidId(requestId)
+        && isValidRoleRequest(incoming())
+        && incoming().userUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(requestId)
+        && isValidRoleRequest(incoming())
+        && existing().status == 'pending'
+        && incoming().userUid == existing().userUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['approved', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3) otp_codes (Server-only store; client SDK never allowed)
+    match /otp_codes/{otpId} {
+      allow read, write: if false;
+    }
+
+    // 4) sessions (User active device sessions)
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(sessionId)
+        && isValidSession(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().active == true
+        && incoming().createdAt == request.time
+        && incoming().lastSeenAt == request.time;
+      allow update: if isVerified() && isValidId(sessionId)
+        && isValidSession(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastSeenAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'lastSeenAt']);
+      allow delete: if isVerified() && isValidId(sessionId) && existing().ownerUid == request.auth.uid;
+    }
+
+    // 5) farms (Public Electronic Barn directory - zero PII)
+    match /farms/{userId} {
+      allow get: if isValidId(userId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidFarmProfile(incoming(), userId)
+        && incoming().verifiedBadge == false
+        && incoming().vetBadge == false
+        && incoming().ratingAvg == 0
+        && incoming().reviewCount == 0
+        && incoming().completedDealsCount == 0
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidFarmProfile(incoming(), userId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerName', 'barnName', 'region', 'district', 'locationText',
+              'coverImageUrl', 'yearsActive', 'roles', 'bio', 'updatedAt'
+            ])
+          )
+          ||
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verifiedBadge', 'vetBadge', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Existing live public barns collection
+    match /barns/{userId} {
+      allow get: if isValidId(userId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidPublicBarn(incoming(), userId)
+        && (!('verifiedBadge' in incoming()) || incoming().verifiedBadge == false)
+        && (!('vetBadge' in incoming()) || incoming().vetBadge == false)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidPublicBarn(incoming(), userId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerName', 'barnName', 'region', 'district', 'role', 'roles', 'bio', 'updatedAt'
+            ])
+          )
+          ||
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verifiedBadge', 'vetBadge', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 6) animals
+    match /animals/{animalId} {
+      allow get: if isValidId(animalId) && (existing().visibility == 'public' || isOwner(existing().ownerUid) || isAdmin());
+      allow list: if existing().visibility == 'public' || (isSignedIn() && existing().ownerUid == request.auth.uid) || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(animalId)
+        && isValidAnimal(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().vetVerified == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(animalId)
+        && isValidAnimal(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(existing().ownerUid)
+            && incoming().vetVerified == existing().vetVerified
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'farmName', 'earTag', 'title', 'breed', 'ageMonths', 'weightKg', 'heightCm',
+              'colorMarkings', 'purpose', 'dairyDailyLiters', 'dairyFatPct', 'pregnant',
+              'expectedCalvingDate', 'pedigreeNotes', 'purchasePriceUzs', 'totalFeedCostUzs',
+              'status', 'visibility', 'imageUrl', 'updatedAt'
+            ])
+          )
+          ||
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['vetVerified', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(animalId) && isOwner(existing().ownerUid) && existing().status != 'sotilgan';
+    }
+
+    // 7) animal_weights
+    match /animal_weights/{weightId} {
+      allow get: if isValidId(weightId) && (existing().visibility == 'public' || isOwner(existing().ownerUid));
+      allow list: if existing().visibility == 'public' || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(weightId)
+        && isValidAnimalWeight(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(weightId) && isOwner(existing().ownerUid);
+    }
+
+    // 8) animal_health_records
+    match /animal_health_records/{recordId} {
+      allow get: if isValidId(recordId) && (existing().visibility == 'public' || isOwner(existing().ownerUid) || isAdmin());
+      allow list: if existing().visibility == 'public' || (isSignedIn() && existing().ownerUid == request.auth.uid) || isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(recordId)
+        && isValidAnimalHealth(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(recordId) && isOwner(existing().ownerUid);
+    }
+
+    // 9) animal_feed_logs
+    match /animal_feed_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(logId)
+        && isValidFeedLog(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(logId) && isOwner(existing().ownerUid);
+    }
+
+    // 10) farm_posts & 11) media
+    match /farm_posts/{postId} {
+      allow get: if isValidId(postId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(postId)
+        && incoming().keys().hasAll(['ownerUid', 'barnName', 'animalId', 'category', 'content', 'imageUrl', 'videoUrl', 'visibility', 'createdAt'])
+        && incoming().keys().hasOnly(['ownerUid', 'barnName', 'animalId', 'category', 'content', 'imageUrl', 'videoUrl', 'visibility', 'createdAt'])
+        && incoming().ownerUid == request.auth.uid
+        && incoming().barnName is string && incoming().barnName.size() >= 2 && incoming().barnName.size() <= 100
+        && incoming().animalId is string && incoming().animalId.size() <= 128
+        && incoming().category is string && incoming().category in ['yemlash', 'vazn', 'emlash', 'umumiy']
+        && incoming().content is string && incoming().content.size() >= 3 && incoming().content.size() <= 1200
+        && incoming().imageUrl is string && incoming().imageUrl.size() <= 350000
+        && incoming().videoUrl is string && incoming().videoUrl.size() <= 500
+        && incoming().visibility == 'public'
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(postId) && isOwner(existing().ownerUid);
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId) && (existing().visibility == 'public' || isOwner(existing().ownerUid));
+      allow list: if existing().visibility == 'public' || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(mediaId)
+        && incoming().keys().hasAll(['ownerUid', 'entityType', 'entityId', 'mediaType', 'url', 'visibility', 'createdAt'])
+        && incoming().keys().hasOnly(['ownerUid', 'entityType', 'entityId', 'mediaType', 'url', 'visibility', 'createdAt'])
+        && incoming().ownerUid == request.auth.uid
+        && incoming().entityType is string && incoming().entityType in ['animal', 'listing', 'farm_post', 'trial_log', 'dispute']
+        && isValidId(incoming().entityId)
+        && incoming().mediaType is string && incoming().mediaType in ['image', 'video']
+        && incoming().url is string && incoming().url.size() <= 350000
+        && incoming().visibility is string && incoming().visibility in ['public', 'private']
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(mediaId) && isOwner(existing().ownerUid);
+    }
+
+    // 12) listings & 13) offers
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (existing().visibility == 'public' || isOwner(existing().ownerUid));
+      allow list: if existing().visibility == 'public' || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(listingId)
+        && incoming().keys().hasAll(['ownerUid', 'title', 'species', 'weightKg', 'askingPriceUzs', 'negotiable', 'deliveryAvailable', 'region', 'status', 'visibility', 'createdAt'])
+        && incoming().keys().hasOnly(['ownerUid', 'animalId', 'title', 'species', 'weightKg', 'askingPriceUzs', 'negotiable', 'deliveryAvailable', 'region', 'bidDeadlineAt', 'status', 'visibility', 'createdAt'])
+        && incoming().ownerUid == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 120
+        && isValidSpecies(incoming().species)
+        && incoming().weightKg is number && incoming().weightKg >= 1 && incoming().weightKg <= 2500
+        && incoming().askingPriceUzs is number && incoming().askingPriceUzs >= 10000 && incoming().askingPriceUzs <= 10000000000
+        && incoming().negotiable is bool
+        && incoming().deliveryAvailable is bool
+        && incoming().region is string && incoming().region.size() >= 2 && incoming().region.size() <= 80
+        && incoming().status == 'active'
+        && incoming().visibility in ['public', 'private']
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(listingId) && isOwner(existing().ownerUid) && existing().status != 'sold';
+    }
+
+    match /offers/{offerId} {
+      allow get: if isSignedIn() && isValidId(offerId) && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(offerId)
+        && isValidOffer(incoming())
+        && incoming().buyerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(offerId)
+        && isValidOffer(incoming())
+        && existing().status in ['pending', 'countered']
+        && (existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid)
+        && incoming().listingId == existing().listingId
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['countered', 'accepted', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'counterAmountUzs', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 14) deals (7-day trial week lifecycle)
+    match /deals/{dealId} {
+      allow get: if isSignedIn() && isValidId(dealId) && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isVerified() && isValidId(dealId)
+        && isValidDeal(incoming())
+        && incoming().sellerUid == request.auth.uid
+        && incoming().status == 'accepted'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(dealId)
+        && isValidDeal(incoming())
+        && existing().status != 'completed'
+        && incoming().listingId == existing().listingId
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(existing().sellerUid) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sellerPhoneUnlocked', 'trialEndsAt', 'updatedAt']))
+          || (isOwner(existing().buyerUid) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'escrowStatus', 'updatedAt']))
+          || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'escrowStatus', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // 15) trial_logs
+    match /trial_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isVerified() && isValidId(logId)
+        && isValidTrialLog(incoming())
+        && incoming().buyerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/deals/$(incoming().dealId))
+        && get(/databases/$(database)/documents/deals/$(incoming().dealId)).data.buyerUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // 16) disputes
+    match /disputes/{disputeId} {
+      allow get: if isSignedIn() && isValidId(disputeId) && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isVerified() && isValidId(disputeId)
+        && isValidDispute(incoming())
+        && incoming().buyerUid == request.auth.uid
+        && incoming().resolution == 'open'
+        && incoming().sellerResponse == ''
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/deals/$(incoming().dealId))
+        && get(/databases/$(database)/documents/deals/$(incoming().dealId)).data.buyerUid == request.auth.uid;
+      allow update: if isVerified() && isValidId(disputeId)
+        && isValidDispute(incoming())
+        && existing().resolution == 'open'
+        && incoming().dealId == existing().dealId
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(existing().sellerUid) && incoming().resolution == 'open' && incoming().diff(existing()).affectedKeys().hasOnly(['sellerResponse', 'updatedAt']))
+          || (isAdmin() && incoming().resolution in ['refund_return', 'partial_discount', 'rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['resolution', 'adminNote', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // 17) reviews
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().reviewerUid == request.auth.uid
+        && reviewId == incoming().dealId + '_' + request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/deals/$(incoming().dealId))
+        && get(/databases/$(database)/documents/deals/$(incoming().dealId)).data.status == 'completed'
+        && (
+          get(/databases/$(database)/documents/deals/$(incoming().dealId)).data.buyerUid == request.auth.uid
+          || get(/databases/$(database)/documents/deals/$(incoming().dealId)).data.sellerUid == request.auth.uid
+        );
+      allow update, delete: if false;
+    }
+
+    // 18) market_places, 19) market_prices, 20) market_news
+    match /market_places/{placeId} {
+      allow get: if isValidId(placeId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /market_prices/{priceId} {
+      allow get: if isValidId(priceId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(priceId)
+        && isValidMarketPrice(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().confirmCount == 0
+        && incoming().suspectCount == 0
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(priceId)
+        && isValidMarketPrice(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().confirmCount >= existing().confirmCount && incoming().confirmCount <= existing().confirmCount + 1
+        && incoming().suspectCount >= existing().suspectCount && incoming().suspectCount <= existing().suspectCount + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly(['confirmCount', 'suspectCount']);
+      allow delete: if isVerified() && isValidId(priceId) && (isOwner(existing().authorUid) || isAdmin());
+    }
+
+    match /market_news/{newsId} {
+      allow get: if isValidId(newsId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(newsId)
+        && incoming().keys().hasAll(['authorUid', 'authorName', 'region', 'marketName', 'content', 'imageUrl', 'videoUrl', 'visibility', 'createdAt'])
+        && incoming().keys().hasOnly(['authorUid', 'authorName', 'region', 'marketName', 'content', 'imageUrl', 'videoUrl', 'visibility', 'createdAt'])
+        && incoming().authorUid == request.auth.uid
+        && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80
+        && incoming().region is string && incoming().region.size() >= 2 && incoming().region.size() <= 80
+        && incoming().marketName is string && incoming().marketName.size() >= 2 && incoming().marketName.size() <= 120
+        && incoming().content is string && incoming().content.size() >= 5 && incoming().content.size() <= 1000
+        && incoming().imageUrl is string && incoming().imageUrl.size() <= 350000
+        && incoming().videoUrl is string && incoming().videoUrl.size() <= 500
+        && incoming().visibility == 'public'
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(newsId) && (isOwner(existing().authorUid) || isAdmin());
+    }
+
+    // 21) wanted_ads
+    match /wanted_ads/{adId} {
+      allow get: if isValidId(adId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(adId)
+        && isValidWantedAd(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(adId)
+        && isValidWantedAd(incoming())
+        && isOwner(existing().authorUid)
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'targetPriceUzs', 'description']);
+      allow delete: if isVerified() && isValidId(adId) && (isOwner(existing().authorUid) || isAdmin());
+    }
+
+    // 22) follows, 23) favorites, 24) price_alerts, 25) notifications
+    match /follows/{followId} {
+      allow get: if isSignedIn() && isValidId(followId) && (existing().followerUid == request.auth.uid || existing().farmUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().followerUid == request.auth.uid || existing().farmUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(followId)
+        && incoming().keys().hasAll(['followerUid', 'farmUid', 'createdAt'])
+        && incoming().keys().hasOnly(['followerUid', 'farmUid', 'createdAt'])
+        && incoming().followerUid == request.auth.uid
+        && isValidId(incoming().farmUid)
+        && followId == request.auth.uid + '_' + incoming().farmUid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(followId) && existing().followerUid == request.auth.uid;
+    }
+
+    match /favorites/{favId} {
+      allow get: if isSignedIn() && isValidId(favId) && existing().userUid == request.auth.uid;
+      allow list: if isSignedIn() && existing().userUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(favId)
+        && incoming().keys().hasAll(['userUid', 'listingId', 'createdAt'])
+        && incoming().keys().hasOnly(['userUid', 'listingId', 'createdAt'])
+        && incoming().userUid == request.auth.uid
+        && isValidId(incoming().listingId)
+        && favId == request.auth.uid + '_' + incoming().listingId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(favId) && existing().userUid == request.auth.uid;
+    }
+
+    match /price_alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().userUid == request.auth.uid;
+      allow list: if isSignedIn() && existing().userUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(alertId)
+        && isValidPriceAlert(incoming())
+        && incoming().userUid == request.auth.uid
+        && incoming().active == true
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(alertId)
+        && isValidPriceAlert(incoming())
+        && existing().userUid == request.auth.uid
+        && incoming().userUid == existing().userUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active']);
+      allow delete: if isVerified() && isValidId(alertId) && existing().userUid == request.auth.uid;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && existing().userUid == request.auth.uid;
+      allow list: if isSignedIn() && existing().userUid == request.auth.uid;
+      allow create: if isVerified() && isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(notifId)
+        && isValidNotification(incoming())
+        && existing().userUid == request.auth.uid
+        && incoming().userUid == existing().userUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isVerified() && isValidId(notifId) && existing().userUid == request.auth.uid;
+    }
+
+    // 26) messages
+    match /messages/{msgId} {
+      allow get: if isSignedIn() && isValidId(msgId) && (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isVerified() && isValidId(msgId)
+        && isValidMessage(incoming())
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 27) reports
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isBootstrapAdmin());
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(reportId)
+        && isValidReport(incoming())
+        && existing().status == 'open'
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().status in ['resolved', 'dismissed']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    // 28) audit_logs
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().actorUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create: if isVerified() && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Existing Live Collections
+    match /livestock/{listingId} {
+      allow get: if isValidId(listingId) && (existing().visibility == 'public' || isOwner(existing().ownerUid));
+      allow list: if existing().visibility == 'public' || (isSignedIn() && existing().ownerUid == request.auth.uid);
+
+      allow create: if isVerified() && isValidId(listingId)
+        && isValidLivestock(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status in ['active', 'fattening']
+        && incoming().highestBidUzs == 0
+        && incoming().bidCount == 0
+        && incoming().lastBidId == ''
+        && incoming().soldPriceUzs == 0
+        && incoming().soldToUid == ''
+        && incoming().soldToName == ''
+        && incoming().saleId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(listingId)
+        && isValidLivestock(incoming())
+        && existing().status != 'sold'
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(existing().ownerUid)
+            && incoming().status in ['active', 'fattening']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'breed', 'ageMonths', 'weightKg', 'purpose',
+              'feedingPlan', 'dailyGainGrams', 'askingPriceUzs', 'region',
+              'description', 'imageUrl', 'videoUrl', 'status', 'visibility', 'updatedAt'
+            ])
+          )
+          ||
+          (
+            incoming().bidCount == existing().bidCount + 1
+            && isValidId(incoming().lastBidId)
+            && incoming().lastBidId != existing().lastBidId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['highestBidUzs', 'bidCount', 'lastBidId', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/bids/$(incoming().lastBidId))
+            && getAfter(/databases/$(database)/documents/bids/$(incoming().lastBidId)).data.listingId == listingId
+            && getAfter(/databases/$(database)/documents/bids/$(incoming().lastBidId)).data.buyerUid == request.auth.uid
+            && incoming().highestBidUzs == (
+              getAfter(/databases/$(database)/documents/bids/$(incoming().lastBidId)).data.offerAmountUzs > existing().highestBidUzs
+                ? getAfter(/databases/$(database)/documents/bids/$(incoming().lastBidId)).data.offerAmountUzs
+                : existing().highestBidUzs
+            )
+          )
+          ||
+          (
+            isOwner(existing().ownerUid)
+            && incoming().status == 'sold'
+            && incoming().soldPriceUzs >= 10000
+            && isValidId(incoming().soldToUid)
+            && incoming().soldToName.size() >= 1
+            && isValidId(incoming().saleId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'soldPriceUzs', 'soldToUid', 'soldToName', 'saleId', 'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/sales/$(incoming().saleId))
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(listingId) && isOwner(existing().ownerUid) && existing().status != 'sold';
+    }
+
+    match /barnUpdates/{updateId} {
+      allow get: if isValidId(updateId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(updateId)
+        && isValidBarnUpdate(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          incoming().listingId == ''
+          || (
+            isValidId(incoming().listingId)
+            && exists(/databases/$(database)/documents/livestock/$(incoming().listingId))
+            && get(/databases/$(database)/documents/livestock/$(incoming().listingId)).data.ownerUid == request.auth.uid
+          )
+        );
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(updateId) && isOwner(existing().ownerUid);
+    }
+
+    match /bids/{bidId} {
+      allow get: if isSignedIn() && isValidId(bidId) && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(bidId)
+        && isValidBid(incoming())
+        && incoming().buyerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().source == 'online' && incoming().sellerUid != request.auth.uid)
+          || (incoming().source == 'offline_recorded' && incoming().sellerUid == request.auth.uid)
+        )
+        && exists(/databases/$(database)/documents/livestock/$(incoming().listingId))
+        && get(/databases/$(database)/documents/livestock/$(incoming().listingId)).data.ownerUid == incoming().sellerUid
+        && get(/databases/$(database)/documents/livestock/$(incoming().listingId)).data.status != 'sold';
+      allow update: if isVerified() && isValidId(bidId)
+        && isValidBid(incoming())
+        && existing().status == 'pending'
+        && existing().sellerUid == request.auth.uid
+        && incoming().listingId == existing().listingId
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['accepted', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /sales/{saleId} {
+      allow get: if isSignedIn() && isValidId(saleId) && (existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid);
+      allow list: if isSignedIn() && (existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(saleId)
+        && isValidSale(incoming())
+        && incoming().sellerUid == request.auth.uid
+        && incoming().soldAt == request.time
+        && exists(/databases/$(database)/documents/livestock/$(incoming().listingId))
+        && get(/databases/$(database)/documents/livestock/$(incoming().listingId)).data.ownerUid == request.auth.uid
+        && get(/databases/$(database)/documents/livestock/$(incoming().listingId)).data.status != 'sold'
+        && getAfter(/databases/$(database)/documents/livestock/$(incoming().listingId)).data.status == 'sold'
+        && getAfter(/databases/$(database)/documents/livestock/$(incoming().listingId)).data.saleId == saleId
+        && exists(/databases/$(database)/documents/bids/$(incoming().bidId))
+        && get(/databases/$(database)/documents/bids/$(incoming().bidId)).data.listingId == incoming().listingId
+        && incoming().finalPriceUzs == get(/databases/$(database)/documents/bids/$(incoming().bidId)).data.offerAmountUzs
+        && getAfter(/databases/$(database)/documents/bids/$(incoming().bidId)).data.status == 'accepted';
+      allow update, delete: if false;
+    }
+
+    match /marketReports/{reportId} {
+      allow get: if isValidId(reportId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidMarketReport(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(reportId) && isOwner(existing().authorUid);
+    }
+  }
+}
