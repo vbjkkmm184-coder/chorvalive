@@ -119,7 +119,7 @@ export async function ensureUserProfile(user: User): Promise<UserPrivateProfile>
   }
 
   const displayName = clampString(user.displayName || 'Fermer', 80) || 'Fermer';
-  const email = clampString(user.email || 'user@molxona.uz', 160);
+  const email = clampString(user.email || 'user@chorvalive.uz', 160);
   const barnName = clampString(`${displayName} Molxonasi`, 100);
   const region = 'Toshkent viloyati';
   const role: UserRole = 'fermer';

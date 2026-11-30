@@ -198,7 +198,7 @@ export const T = {
     emptyHerdTitle: "Elektron molxonangizda hali mollar yo'q",
     emptyHerdDesc: "Birinchi molingizni qo'shing yoki tezkor boshlash uchun namunaviy mollarni yuklang.",
     pricePerKg: "1 kg ga to'g'ri keladi",
-    footerNote: "Molxona.uz — O'zbekiston chorvadorlari va olib-sotarlarining ochiq raqamli platformasi.",
+    footerNote: "ChorvaLive.uz — O'zbekiston chorvadorlari va olib-sotarlarining ochiq raqamli platformasi.",
   },
   ru: {
     navMarket: 'Скотный рынок',
@@ -286,6 +286,6 @@ export const T = {
     emptyHerdTitle: 'В вашем электронном хлеву пока нет животных',
     emptyHerdDesc: 'Добавьте первое животное вручную или загрузите 3 готовых примера для быстрого старта.',
     pricePerKg: 'за 1 кг живого веса',
-    footerNote: 'Molxona.uz — открытая цифровая платформа фермеров и скотоводов Узбекистана.',
+    footerNote: 'ChorvaLive.uz — открытая цифровая платформа фермеров и скотоводов Узбекистана.',
   },
 } as const;

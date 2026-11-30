@@ -359,7 +359,7 @@ function MolxonaApp() {
             onClick={() => setView('market')}
             className="font-display text-xl font-bold tracking-tight text-[#1B4332] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Molxona.uz
+            ChorvaLive.uz
           </button>
 
           {/* Zone 2: 4 concise single-line nav links */}
@@ -621,7 +621,7 @@ function MolxonaApp() {
       <footer className="border-t border-[#E5E8E3] bg-white mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5E6D63]">
           <p>{t.footerNote}</p>
-          <p>© {new Date().getFullYear()} Molxona.uz</p>
+          <p>© {new Date().getFullYear()} ChorvaLive.uz</p>
         </div>
       </footer>
 

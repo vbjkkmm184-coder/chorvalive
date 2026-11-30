@@ -17,6 +17,13 @@ import { createSmsProvider } from './server/smsAdapter';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
+const PRIMARY_DOMAIN = (process.env.PRIMARY_DOMAIN || 'chorvalive.uz').toLowerCase();
+const ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGINS || `https://${PRIMARY_DOMAIN},https://www.${PRIMARY_DOMAIN}`)
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean)
+);
 
 function getClientIp(req: Request): string {
   const forwarded = req.headers['x-forwarded-for'];
@@ -27,10 +34,13 @@ function getClientIp(req: Request): string {
 }
 
 function verifySameOriginOrHeader(req: Request): boolean {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    return true;
+  }
   if (req.headers['x-requested-with'] === 'MOLBOZOR') {
     return true;
   }
-  const origin = req.headers.origin;
   const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString();
   if (!origin || !host) return true;
   try {
@@ -46,14 +56,32 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
+  // Baseline security headers & canonical chorvalive.uz redirect
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (IS_PROD) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      const host = (req.headers['x-forwarded-host'] || req.headers.host || '')
+        .toString()
+        .toLowerCase();
+      if (host === `www.${PRIMARY_DOMAIN}`) {
+        res.redirect(301, `https://${PRIMARY_DOMAIN}${req.originalUrl}`);
+        return;
+      }
+    }
+    next();
+  });
+
   const smsProvider = createSmsProvider();
 
   // Health & system capability endpoint
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,
-      service: 'molbozor-api',
-      smsProvider: smsProvider.name,
+      service: 'chorvalive-api',
+      domain: PRIMARY_DOMAIN,
       timestamp: new Date().toISOString(),
     });
   });
